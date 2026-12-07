@@ -10,6 +10,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
+    "test": "vitest run",
     "vercel-build": "prisma generate && next build",
     "prepare": "husky install",
     "eslint": "eslint './src/**/*.{ts,tsx}'",
@@ -50,7 +51,8 @@
     "lint-staged": "^15.2.0",
     "postcss": "^8",
     "prettier": "^3.1.1",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^3"
   },
   "lint-staged": {
     "src/**/*.{ts,tsx}": [

@@ -23,3 +23,6 @@ jobs:
 
       - name: Run linters
         run: yarn lint:check && yarn prettier:check
+
+      - name: Run tests
+        run: yarn test
