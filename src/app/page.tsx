@@ -59,6 +59,12 @@ export default async function Home({ searchParams }: { searchParams: { token: st
   const token = tokenParsed.data;
   const copilotClient = new CopilotAPI(token);
 
+  // This page is the internal-user view; a client token must not render it.
+  const { internalUserId } = await copilotClient.getTokenPayload();
+  if (!internalUserId) {
+    return <InvalidToken />;
+  }
+
   const workspace = await copilotClient.getWorkspace();
   const { id: portalId } = workspace;
 

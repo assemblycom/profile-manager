@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { SettingRequestSchema } from '@/types/settings';
 import { SettingService } from '@/app/api/settings/services/setting.service';
-import { respondError } from '@/utils/common';
+import { handleError } from '@/utils/common';
+import { authenticate, requireInternalUser } from '@/utils/authenticate';
 
 export const maxDuration = 60;
 
@@ -11,22 +12,24 @@ export async function PUT(request: NextRequest) {
   if (!setting.success) {
     return NextResponse.json(setting.error.issues, { status: 422 });
   }
-  await new SettingService().save(setting.data);
+  try {
+    const session = await authenticate(setting.data.token);
+    requireInternalUser(session);
+    await new SettingService().save({ ...setting.data, portalId: session.portalId });
 
-  return NextResponse.json({});
+    return NextResponse.json({});
+  } catch (error) {
+    return handleError(error);
+  }
 }
 
 export async function GET(request: NextRequest) {
-  const searchParams = request.nextUrl.searchParams;
-  const token = searchParams.get('token');
-  const portalId = searchParams.get('portalId');
-  if (!token) {
-    return respondError('Missing token', 422);
-  }
-  if (!portalId) {
-    return respondError('Missing portalId', 422);
-  }
-  const setting = await new SettingService().findByPortalId(portalId);
+  try {
+    const session = await authenticate(request.nextUrl.searchParams.get('token'));
+    const setting = await new SettingService().findByPortalId(session.portalId);
 
-  return NextResponse.json({ data: setting?.data });
+    return NextResponse.json({ data: setting?.data });
+  } catch (error) {
+    return handleError(error);
+  }
 }

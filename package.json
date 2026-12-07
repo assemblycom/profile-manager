@@ -22,6 +22,7 @@
     "postinstall": "prisma generate"
   },
   "dependencies": {
+    "@assembly-js/app-bridge": "^2.1.0",
     "@assembly-js/node-sdk": "^4.4.0",
     "@emotion/react": "^11.11.3",
     "@emotion/styled": "^11.11.0",

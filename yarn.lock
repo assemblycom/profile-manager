@@ -15,6 +15,11 @@
     "@jridgewell/gen-mapping" "^0.3.0"
     "@jridgewell/trace-mapping" "^0.3.9"
 
+"@assembly-js/app-bridge@^2.1.0":
+  version "2.1.0"
+  resolved "https://registry.yarnpkg.com/@assembly-js/app-bridge/-/app-bridge-2.1.0.tgz#bcfce12a6d0e81fd35f1b09622032025b6943e4c"
+  integrity sha512-OvQdVH/VFbAefSAuQvFDJqApvZm5DX5W9+vc33lr4k6lM0PltpBYezePhrIRSLGy7PWa5W5dDoaJH+ZvlRQLhQ==
+
 "@assembly-js/node-sdk@^4.4.0":
   version "4.4.0"
   resolved "https://registry.yarnpkg.com/@assembly-js/node-sdk/-/node-sdk-4.4.0.tgz#4b4435cbfae898333133e9b8ff6ae391f18b02d1"

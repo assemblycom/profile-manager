@@ -1,16 +1,14 @@
-import { respondError } from '@/utils/common';
-import { CopilotAPI } from '@/utils/copilotApiUtils';
+import { handleError } from '@/utils/common';
+import { authenticate } from '@/utils/authenticate';
 import { NextRequest, NextResponse } from 'next/server';
-import { z } from 'zod';
 
 export async function GET(request: NextRequest) {
-  const searchParams = request.nextUrl.searchParams;
-  const token = searchParams.get('token');
-  if (!token) {
-    return respondError('Missing token', 422);
-  }
-  const copilotClient = new CopilotAPI(z.string().parse(token));
-  const { data } = await copilotClient.getCustomFields();
+  try {
+    const session = await authenticate(request.nextUrl.searchParams.get('token'));
+    const { data } = await session.copilot.getCustomFields();
 
-  return NextResponse.json({ autofillFields: data });
+    return NextResponse.json({ autofillFields: data });
+  } catch (error) {
+    return handleError(error);
+  }
 }

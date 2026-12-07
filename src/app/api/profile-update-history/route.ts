@@ -2,7 +2,7 @@ import { handleError, respondError } from '@/utils/common';
 import { NextRequest, NextResponse } from 'next/server';
 import { ClientProfileUpdatesService } from '@/app/api/client-profile-updates/services/clientProfileUpdates.service';
 import { z } from 'zod';
-import { CopilotAPI } from '@/utils/copilotApiUtils';
+import { authenticate, requireInternalUser } from '@/utils/authenticate';
 import { createLookup, getSelectedOptions } from '@/lib/helper';
 
 export async function GET(request: NextRequest) {
@@ -11,9 +11,6 @@ export async function GET(request: NextRequest) {
   const clientId = searchParams.get('clientId');
   const customFieldKey = searchParams.get('key');
   const lastUpdated = searchParams.get('lastUpdated');
-  if (!token) {
-    return respondError('Missing token', 422);
-  }
   if (!clientId) {
     return respondError('Missing clientId', 422);
   }
@@ -24,8 +21,9 @@ export async function GET(request: NextRequest) {
     return respondError('Missing lastUpdated', 422);
   }
   try {
-    const copilotClient = new CopilotAPI(z.string().parse(token));
-    const portalCustomFields = await copilotClient.getCustomFields();
+    const session = await authenticate(token);
+    requireInternalUser(session);
+    const portalCustomFields = await session.copilot.getCustomFields();
     const selectedCustomField = portalCustomFields.data?.find(
       (portalCustomField) => portalCustomField.key === customFieldKey,
     );
@@ -36,6 +34,7 @@ export async function GET(request: NextRequest) {
       z.string().parse(customFieldKey),
       z.string().parse(clientId),
       new Date(lastUpdated),
+      session.portalId,
     );
     const parsedUpdateHistory = updateHistory.map((update) => {
       const value = update.changedFields[customFieldKey];

@@ -68,7 +68,7 @@ export default async function ManagePage({ searchParams }: { searchParams: { tok
     return <NoPreviewSupport />;
   }
 
-  const { id: portalId } = await copilotClient.getWorkspace();
+  const { id: portalId, portalUrl } = await copilotClient.getWorkspace();
   const { clientId, companyId } = await copilotClient.getClientTokenPayload();
   const [settings, customFieldAccess, client] = await Promise.all([
     getSettings({ token, portalId }).then((s) => s?.profileLinks || []),
@@ -90,6 +90,7 @@ export default async function ManagePage({ searchParams }: { searchParams: { tok
         customFieldAccess={customFieldAccess}
         client={client}
         token={token}
+        portalUrl={portalUrl}
         companyId={companyId}
         clientId={clientId}
         portalId={portalId}

@@ -4,6 +4,7 @@ import { useAppState } from '@/hooks/useAppState';
 import { WorkspaceResponse } from '@/types/common';
 import { CustomFieldAccessResponse } from '@/types/customFieldAccess';
 import { fetcher } from '@/utils/fetcher';
+import { useSessionToken } from '@/hooks/useSessionToken';
 import { ReactNode, useEffect } from 'react';
 import useSWR from 'swr';
 
@@ -16,10 +17,11 @@ interface IContextUpdate {
   workspace: WorkspaceResponse;
 }
 
-export const ContextUpdate = ({ children, access, settings, token, portalId, workspace }: IContextUpdate) => {
+export const ContextUpdate = ({ children, access, settings, token: initialToken, portalId, workspace }: IContextUpdate) => {
   const appState = useAppState();
+  const token = useSessionToken(initialToken, workspace.portalUrl);
   const { data: clientProfileUpdates, isLoading: isClientProfileUpdatesLoading } = useSWR(
-    `api/client-profile-updates?token=${token}&portalId=${portalId}`,
+    { path: `/api/client-profile-updates?portalId=${portalId}`, token: initialToken },
     fetcher,
     {
       // Don't sent requests if tab is inactive
