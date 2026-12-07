@@ -1,5 +1,5 @@
 import { handleError, respondError } from '@/utils/common';
-import { AuthError, authenticate, requireAccessToClient } from '@/utils/authenticate';
+import { authenticate, requireAccessToClient } from '@/utils/authenticate';
 import { NextResponse, NextRequest } from 'next/server';
 
 export const maxDuration = 60;
@@ -17,8 +17,8 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({ data: client });
   } catch (error) {
-    if (error instanceof AuthError) return handleError(error);
-    console.error(error);
-    return respondError('Client not found.', 404);
+    // Only the platform saying so means the client is missing; an outage keeps its own status.
+    if ((error as { status?: number }).status === 404) return respondError('Client not found.', 404);
+    return handleError(error);
   }
 }
