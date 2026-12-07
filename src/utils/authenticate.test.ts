@@ -39,6 +39,15 @@ describe('authenticate', () => {
     await expect(authenticate(AUTHENTICATED_TOKEN)).rejects.toMatchObject({ name: 'AuthError', status: 401 });
   });
 
+  it.each([429, 503])('does not report a platform %i as an expired session', async (status) => {
+    fetchMock.mockImplementation(async () => Response.json({ message: 'Unavailable' }, { status }));
+
+    const attempt = authenticate(AUTHENTICATED_TOKEN);
+
+    await expect(attempt).rejects.not.toBeInstanceOf(AuthError);
+    await expect(attempt).rejects.toMatchObject({ status });
+  });
+
   it('rejects an altered token without calling the platform', async () => {
     await expect(authenticate(alterToken(AUTHENTICATED_TOKEN))).rejects.toBeInstanceOf(AuthError);
     expect(fetchMock).not.toHaveBeenCalled();
