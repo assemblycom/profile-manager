@@ -2,11 +2,15 @@
   "name": "copilot-custom-app-starter-kit",
   "version": "0.1.0",
   "private": true,
+  "engines": {
+    "node": "24.x"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
+    "test": "vitest run",
     "vercel-build": "prisma generate && next build",
     "prepare": "husky install",
     "eslint": "eslint './src/**/*.{ts,tsx}'",
@@ -18,6 +22,7 @@
     "postinstall": "prisma generate"
   },
   "dependencies": {
+    "@assembly-js/node-sdk": "^4.4.0",
     "@emotion/react": "^11.11.3",
     "@emotion/styled": "^11.11.0",
     "@mui/icons-material": "^5.14.5",
@@ -26,7 +31,6 @@
     "@sentry/nextjs": "^8",
     "@vercel/postgres": "^0.5.1",
     "ag-grid-react": "^31.0.2",
-    "copilot-node-sdk": "^3.5.1",
     "next": "14.2.35",
     "prisma": "^5.7.1",
     "react": "^18",
@@ -47,7 +51,8 @@
     "lint-staged": "^15.2.0",
     "postcss": "^8",
     "prettier": "^3.1.1",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^3"
   },
   "lint-staged": {
     "src/**/*.{ts,tsx}": [
