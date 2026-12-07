@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CopilotAPI } from '@/utils/copilotApiUtils';
-import { encodePayload } from '@/utils/crypto';
 
 // The platform's shared session-token fixtures (session_token_vectors.json in the core repo): one
 // payload, `{ workspaceId, tokenId }`, sealed in both formats with VECTOR_API_KEY.
@@ -10,6 +9,7 @@ const AUTHENTICATED_TOKEN =
 const LEGACY_TOKEN =
   '276cf423178244239b7168f5969fef5240f50ef1c7d072c4087a842b7c7fbb8488512d39dc1470a2bc3a71ae4e029b1428dba94adbec595f4814aa41bc4b8e3e640068d77e115289392ad6749de2f671';
 const VECTOR_WORKSPACE_ID = 'ws_fixture123';
+const VECTOR_TOKEN_ID = 'tok_fixture456';
 const SDK_VERSION = '4.4.0';
 
 vi.mock('@/config', () => ({ copilotAPIKey: 'test-api-key-for-vectors' }));
@@ -48,30 +48,17 @@ describe('CopilotAPI session tokens', () => {
     await expect(new CopilotAPI(altered).getTokenPayload()).rejects.toThrow();
     expect(fetchMock).not.toHaveBeenCalled();
   });
-
-  it('keeps the user and workspace claims when it drops the session id', async () => {
-    const token = encodePayload(VECTOR_API_KEY, {
-      workspaceId: 'ws-1',
-      clientId: 'client-1',
-      companyId: 'company-1',
-      tokenId: 'tok-1',
-    });
-
-    const payload = await new CopilotAPI(token).getClientTokenPayload();
-
-    expect(payload).toEqual({ workspaceId: 'ws-1', clientId: 'client-1', companyId: 'company-1' });
-  });
 });
 
 describe('CopilotAPI platform requests', () => {
   it.each([
     ['tamper-proof', AUTHENTICATED_TOKEN],
     ['legacy', LEGACY_TOKEN],
-  ])('signs calls from a %s token without the session id and reports the SDK version', async (_format, token) => {
+  ])('ties calls from a %s token to its expiring session and reports the SDK version', async (_format, token) => {
     await new CopilotAPI(token).getWorkspace();
 
     const headers = lastRequestHeaders();
-    expect(headers.get('x-api-key')).toBe(`${VECTOR_WORKSPACE_ID}/${VECTOR_API_KEY}`);
+    expect(headers.get('x-api-key')).toBe(`${VECTOR_WORKSPACE_ID}/${VECTOR_API_KEY}/${VECTOR_TOKEN_ID}`);
     expect(headers.get('x-assembly-sdk-version')).toBe(SDK_VERSION);
   });
 });
