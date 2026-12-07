@@ -34,6 +34,7 @@ export type MeResponse = z.infer<typeof MeResponseSchema>;
 export const WorkspaceResponseSchema = z.object({
   id: z.string(),
   isCompaniesEnabled: z.boolean().optional(),
+  portalUrl: z.string().optional(),
   labels: z
     .object({
       individualTerm: z.string().optional(),

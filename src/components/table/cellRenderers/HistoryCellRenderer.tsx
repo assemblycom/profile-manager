@@ -1,4 +1,5 @@
 import { useAppState } from '@/hooks/useAppState';
+import { sessionFetch } from '@/utils/sessionFetch';
 import { updateColor } from '@/utils/updateColor';
 import { FiberManualRecord } from '@mui/icons-material';
 import { Box, CircularProgress, Popper, Stack, Typography } from '@mui/material';
@@ -30,9 +31,9 @@ export const HistoryCellRenderer = ({
 
   const fetchHistory = async () => {
     setLoading(true);
-    const res = await fetch(
-      `/api/profile-update-history?token=${token}&clientId=${clientId}&key=${key}&lastUpdated=${lastUpdated}`,
-    );
+    const res = await sessionFetch(token ?? '', (liveToken) => ({
+      url: `/api/profile-update-history?token=${liveToken}&clientId=${clientId}&key=${key}&lastUpdated=${lastUpdated}`,
+    }));
     const data = await res.json();
     setUpdateHistory(data);
     setLoading(false);

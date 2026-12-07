@@ -7,11 +7,14 @@ import { Box, Stack, Tooltip, Typography, styled } from '@mui/material';
 import { FC, ReactElement, useMemo, useState } from 'react';
 import { EmptyStateFallback } from './EmptyStateFallback';
 import { order } from '@/utils/orderable';
+import { useSessionToken } from '@/hooks/useSessionToken';
+import { sessionFetch } from '@/utils/sessionFetch';
 
 export const ManagePageContainer = ({
   customFieldAccess,
   client,
-  token,
+  token: initialToken,
+  portalUrl,
   clientId,
   companyId,
   portalId,
@@ -19,10 +22,13 @@ export const ManagePageContainer = ({
   customFieldAccess: any;
   client: any;
   token: string;
+  portalUrl?: string;
   clientId: string;
   companyId?: string;
   portalId: string;
 }) => {
+  const token = useSessionToken(initialToken, portalUrl);
+
   const [_customFieldAccess, setCustomFieldAccess] = useState<any>(customFieldAccess);
 
   const [loading, setLoading] = useState(false);
@@ -82,22 +88,23 @@ export const ManagePageContainer = ({
     }
     const form = transformObject(profileData);
 
-    await fetch('/api/client-profile-updates', {
-      method: 'POST',
-      body: JSON.stringify({
-        token: token,
-        companyId,
-        clientId,
-        portalId,
-        form,
-      }),
-    });
+    await sessionFetch(token, (liveToken) => ({
+      url: '/api/client-profile-updates',
+      init: {
+        method: 'POST',
+        body: JSON.stringify({ token: liveToken, companyId, clientId, portalId, form }),
+      },
+    }));
 
-    const res = await fetch(`/api/custom-field-access?token=${token}&portalId=${portalId}`);
+    const res = await sessionFetch(token, (liveToken) => ({
+      url: `/api/custom-field-access?token=${liveToken}&portalId=${portalId}`,
+    }));
 
     const { data } = await res.json();
 
-    const client = await fetch(`/api/client?clientId=${clientId}&token=${token}`);
+    const client = await sessionFetch(token, (liveToken) => ({
+      url: `/api/client?clientId=${clientId}&token=${liveToken}`,
+    }));
 
     const updatedClientData = await client.json();
 

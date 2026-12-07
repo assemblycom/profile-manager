@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ClientProfileUpdatesRequestSchema, ParsedClientProfileUpdatesResponse } from '@/types/clientProfileUpdates';
-import { CopilotAPI } from '@/utils/copilotApiUtils';
-import { handleError, respondError } from '@/utils/common';
+import { handleError } from '@/utils/common';
+import { AuthError, authenticate, requireAccessToClient, requireInternalUser } from '@/utils/authenticate';
+import { CustomFieldAccessService } from '@/app/api/custom-field-access/services/customFieldAccess.service';
+import { Permission } from '@prisma/client';
 import { ClientProfileUpdatesService } from '@/app/api/client-profile-updates/services/clientProfileUpdates.service';
 import { ClientResponse, CompanyResponse } from '@/types/common';
-import { z } from 'zod';
 import { createLookup, createMapLookup, getObjectDifference, getSelectedOptions } from '@/lib/helper';
 
 export async function POST(request: NextRequest) {
@@ -14,9 +15,32 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(clientProfileUpdateRequest.error.issues, { status: 422 });
   }
   try {
-    //todo: check access
-    const copilotClient = new CopilotAPI(clientProfileUpdateRequest.data.token);
+    const session = await authenticate(clientProfileUpdateRequest.data.token);
+    requireAccessToClient(session, clientProfileUpdateRequest.data.clientId);
+    const tokenCompanyId = session.payload.companyId;
+    if (!session.payload.internalUserId && tokenCompanyId && tokenCompanyId !== clientProfileUpdateRequest.data.companyId) {
+      throw new AuthError('Clients can only act for their own company', 403);
+    }
+    const copilotClient = session.copilot;
+    const portalId = session.portalId;
     const client: ClientResponse = await copilotClient.getClient(clientProfileUpdateRequest.data.clientId);
+
+    // A client may only change the fields the workspace opened for editing; anything else they send is dropped.
+    if (!session.payload.internalUserId) {
+      const [portalCustomFields, accesses] = await Promise.all([
+        copilotClient.getCustomFields(),
+        new CustomFieldAccessService().findAll(portalId),
+      ]);
+      const editableFieldIds = new Set(
+        accesses.filter((access) => access.permissions.includes(Permission.EDIT)).map((access) => access.customFieldId),
+      );
+      const editableKeys = new Set(
+        (portalCustomFields.data ?? []).filter((field) => editableFieldIds.has(field.id)).map((field) => field.key),
+      );
+      for (const key of Object.keys(clientProfileUpdateRequest.data.form)) {
+        if (!editableKeys.has(key)) delete clientProfileUpdateRequest.data.form[key];
+      }
+    }
 
     for (const key of Object.keys(clientProfileUpdateRequest.data.form)) {
       // Yes, this code sucks. No, I don't have an option right now
@@ -51,7 +75,7 @@ export async function POST(request: NextRequest) {
 
     // First, check if the copilot's custom fields and our recent history are in sync
     for (const key of Object.keys(changedFields)) {
-      const updateHistory = await new ClientProfileUpdatesService().getUpdateHistory(key, client.id, new Date());
+      const updateHistory = await new ClientProfileUpdatesService().getUpdateHistory(key, client.id, new Date(), portalId);
       console.log('Processing updateHistory:', updateHistory);
       const lastHistory = updateHistory?.[0]?.changedFields?.[key];
       console.log('Last history:', lastHistory);
@@ -80,7 +104,7 @@ export async function POST(request: NextRequest) {
           (await service.save({
             clientId: clientProfileUpdateRequest.data.clientId,
             companyId: clientProfileUpdateRequest.data.companyId,
-            portalId: clientProfileUpdateRequest.data.portalId,
+            portalId,
             customFields: { ...(clientUpdateResponse.customFields ?? {}), [key]: client.customFields?.[key] } as Record<
               string,
               any
@@ -94,7 +118,7 @@ export async function POST(request: NextRequest) {
     await service.save({
       clientId: clientProfileUpdateRequest.data.clientId,
       companyId: clientProfileUpdateRequest.data.companyId,
-      portalId: clientProfileUpdateRequest.data.portalId,
+      portalId,
       customFields: (clientUpdateResponse.customFields ?? {}) as Record<string, any>,
       changedFields,
     });
@@ -106,18 +130,11 @@ export async function POST(request: NextRequest) {
 }
 
 export async function GET(request: NextRequest) {
-  const token = request.nextUrl.searchParams.get('token');
-  const portalId = request.nextUrl.searchParams.get('portalId');
-
-  if (!token) {
-    return respondError('Missing token', 422);
-  }
-  if (!portalId) {
-    return respondError('Missing portalId', 422);
-  }
-
   try {
-    const copilotClient = new CopilotAPI(z.string().parse(token));
+    const session = await authenticate(request.nextUrl.searchParams.get('token'));
+    requireInternalUser(session);
+    const copilotClient = session.copilot;
+    const portalId = session.portalId;
 
     const [clients, companies, portalCustomFields] = await Promise.all([
       copilotClient.getClients(),

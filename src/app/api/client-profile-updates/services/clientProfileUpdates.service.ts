@@ -54,11 +54,17 @@ export class ClientProfileUpdatesService {
     return ClientProfileUpdatesResponseSchema.parse(clientProfileUpdates);
   }
 
-  async getUpdateHistory(customFieldKey: string, clientId: string, lastUpdated: Date): Promise<UpdateHistory[]> {
+  async getUpdateHistory(
+    customFieldKey: string,
+    clientId: string,
+    lastUpdated: Date,
+    portalId: string,
+  ): Promise<UpdateHistory[]> {
     return this.prismaClient.$queryRaw`
       SELECT "changedFields", "wasUpdatedByIU"
       FROM "ClientProfileUpdates"
       WHERE "clientId" = ${clientId}::uuid
+      AND "portalId" = ${portalId}
       AND "createdAt" <= ${lastUpdated}
       AND "changedFields" ->> ${customFieldKey} IS NOT NULL
       ORDER BY "createdAt" DESC

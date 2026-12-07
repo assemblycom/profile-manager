@@ -4,6 +4,7 @@ import { FooterSave } from '@/components/footerSave/FooterSave';
 import { useAppState } from '@/hooks/useAppState';
 import { arraysHaveSameElements } from '@/utils/array';
 import { useState } from 'react';
+import { sessionFetch } from '@/utils/sessionFetch';
 
 export const Footer = () => {
   const appState = useAppState();
@@ -20,27 +21,26 @@ export const Footer = () => {
       customFieldId: id,
       permissions: permission,
     }));
-    await fetch(`/api/custom-field-access`, {
-      method: 'PUT',
-      body: JSON.stringify({
-        token: appState?.token,
-        portalId: appState?.portalId,
-        accesses: accesses,
-      }),
-    });
-    await fetch(`/api/settings`, {
-      method: 'PUT',
-      body: JSON.stringify({
-        token: appState?.token,
-        portalId: appState?.portalId,
-        profileLinks: appState?.mutableSettings,
-      }),
-    });
-    const settingsRes = await fetch(`/api/settings?token=${appState?.token}&portalId=${appState?.portalId}`);
+    const token = appState?.token ?? '';
+    const portalId = appState?.portalId;
+    await sessionFetch(token, (liveToken) => ({
+      url: '/api/custom-field-access',
+      init: { method: 'PUT', body: JSON.stringify({ token: liveToken, portalId, accesses }) },
+    }));
+    await sessionFetch(token, (liveToken) => ({
+      url: '/api/settings',
+      init: {
+        method: 'PUT',
+        body: JSON.stringify({ token: liveToken, portalId, profileLinks: appState?.mutableSettings }),
+      },
+    }));
+    const settingsRes = await sessionFetch(token, (liveToken) => ({
+      url: `/api/settings?token=${liveToken}&portalId=${portalId}`,
+    }));
     const settings = await settingsRes.json();
-    const customFieldAccessRes = await fetch(
-      `/api/custom-field-access?token=${appState?.token}&portalId=${appState?.portalId}`,
-    );
+    const customFieldAccessRes = await sessionFetch(token, (liveToken) => ({
+      url: `/api/custom-field-access?token=${liveToken}&portalId=${portalId}`,
+    }));
     const customFieldAccess = await customFieldAccessRes.json();
     appState?.setAppState((prev) => ({
       ...prev,

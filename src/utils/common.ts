@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { matchesCopilotApiError } from '@/exceptions/copilot';
+import { AuthError } from '@/utils/authenticate';
 
 export function respondError(message: string, status: number = 500) {
   return NextResponse.json(
@@ -16,6 +17,9 @@ export function handleError(error: unknown) {
     message: 'Something went wrong',
     status: 500,
   };
+  if (error instanceof AuthError) {
+    return respondError(error.message, error.status);
+  }
   if (matchesCopilotApiError(error)) {
     apiError = {
       message: error.body.message,

@@ -1,28 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { CustomFieldAccessRequestSchema } from '@/types/customFieldAccess';
 import { CustomFieldAccessService } from '@/app/api/custom-field-access/services/customFieldAccess.service';
-import { handleError, respondError } from '@/utils/common';
-import { CopilotAPI } from '@/utils/copilotApiUtils';
-import { z } from 'zod';
+import { handleError } from '@/utils/common';
+import { authenticate, requireInternalUser } from '@/utils/authenticate';
 
 export const maxDuration = 60;
 
 export async function GET(request: NextRequest) {
-  const searchParams = request.nextUrl.searchParams;
-  const token = searchParams.get('token');
-  const portalId = searchParams.get('portalId');
-  if (!token) {
-    return respondError('Missing token', 422);
-  }
-  if (!portalId) {
-    return respondError('Missing portalId', 422);
-  }
   try {
-    const copilotClient = new CopilotAPI(z.string().parse(token));
-    const customFields = (await copilotClient.getCustomFields()).data;
+    const session = await authenticate(request.nextUrl.searchParams.get('token'));
+    const customFields = (await session.copilot.getCustomFields()).data;
 
     const customFieldAccessService = new CustomFieldAccessService();
-    const customFieldAccesses = await customFieldAccessService.findAll(z.string().parse(portalId));
+    const customFieldAccesses = await customFieldAccessService.findAll(session.portalId);
 
     const customFieldsWithAccess = customFields?.map((customField) => {
       const customFieldAccess = customFieldAccesses.find((access) => access.customFieldId === customField.id);
@@ -44,8 +34,14 @@ export async function PUT(request: NextRequest) {
   if (!customFieldAccess.success) {
     return NextResponse.json(customFieldAccess.error.issues, { status: 422 });
   }
-  const customFieldAccessService = new CustomFieldAccessService();
-  await customFieldAccessService.save(customFieldAccess.data);
+  try {
+    const session = await authenticate(customFieldAccess.data.token);
+    requireInternalUser(session);
+    const customFieldAccessService = new CustomFieldAccessService();
+    await customFieldAccessService.save({ ...customFieldAccess.data, portalId: session.portalId });
 
-  return NextResponse.json({});
+    return NextResponse.json({});
+  } catch (error) {
+    return handleError(error);
+  }
 }

@@ -1,15 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CopilotAPI } from '@/utils/copilotApiUtils';
+import {
+  AUTHENTICATED_TOKEN,
+  LEGACY_TOKEN,
+  VECTOR_API_KEY,
+  VECTOR_TOKEN_ID,
+  VECTOR_WORKSPACE_ID,
+  alterToken,
+} from '@/test/sessionTokens';
 
-// The platform's shared session-token fixtures (session_token_vectors.json in the core repo): one
-// payload, `{ workspaceId, tokenId }`, sealed in both formats with VECTOR_API_KEY.
-const VECTOR_API_KEY = 'test-api-key-for-vectors';
-const AUTHENTICATED_TOKEN =
-  'v2.ruSJRsUEiGXrBb1H_jiloF8rE0gYTPy5_EQ8tiIZsOmmNodfd1zVTlJcunS_PI0R9EeBHxnodmvjjVTrBxWTYS89pdznKivoIJ92IwMlVKoIhLMY2zg';
-const LEGACY_TOKEN =
-  '276cf423178244239b7168f5969fef5240f50ef1c7d072c4087a842b7c7fbb8488512d39dc1470a2bc3a71ae4e029b1428dba94adbec595f4814aa41bc4b8e3e640068d77e115289392ad6749de2f671';
-const VECTOR_WORKSPACE_ID = 'ws_fixture123';
-const VECTOR_TOKEN_ID = 'tok_fixture456';
 const SDK_VERSION = '4.4.0';
 
 vi.mock('@/config', () => ({ copilotAPIKey: 'test-api-key-for-vectors' }));
@@ -42,8 +41,7 @@ describe('CopilotAPI session tokens', () => {
   });
 
   it('rejects a tamper-proof token that was altered', async () => {
-    const lastChar = AUTHENTICATED_TOKEN.slice(-1);
-    const altered = AUTHENTICATED_TOKEN.slice(0, -1) + (lastChar === 'A' ? 'B' : 'A');
+    const altered = alterToken(AUTHENTICATED_TOKEN);
 
     await expect(new CopilotAPI(altered).getTokenPayload()).rejects.toThrow();
     expect(fetchMock).not.toHaveBeenCalled();

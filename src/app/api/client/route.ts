@@ -1,26 +1,23 @@
-import { respondError } from '@/utils/common';
-import { CopilotAPI } from '@/utils/copilotApiUtils';
+import { handleError, respondError } from '@/utils/common';
+import { AuthError, authenticate, requireAccessToClient } from '@/utils/authenticate';
 import { NextResponse, NextRequest } from 'next/server';
-import { z } from 'zod';
 
 export const maxDuration = 60;
 
 export async function GET(request: NextRequest) {
   const searchParams = request.nextUrl.searchParams;
   const clientId = searchParams.get('clientId');
-  const token = searchParams.get('token');
-  if (!token) {
-    return respondError('Missing token', 422);
-  }
   if (!clientId) {
-    respondError('Missing client Id', 422);
+    return respondError('Missing client Id', 422);
   }
-  const copilotClient = new CopilotAPI(z.string().parse(token));
   try {
-    const client = await copilotClient.getClient(z.string().parse(clientId));
+    const session = await authenticate(searchParams.get('token'));
+    requireAccessToClient(session, clientId);
+    const client = await session.copilot.getClient(clientId);
 
     return NextResponse.json({ data: client });
   } catch (error) {
+    if (error instanceof AuthError) return handleError(error);
     console.error(error);
     return respondError('Client not found.', 404);
   }
