@@ -6,6 +6,7 @@ import {
   VECTOR_TOKEN_ID,
   VECTOR_WORKSPACE_ID,
   alterToken,
+  sealSessionlessToken,
   sealToken,
 } from '@/test/sessionTokens';
 
@@ -50,6 +51,16 @@ describe('authenticate', () => {
 
   it('rejects an altered token without calling the platform', async () => {
     await expect(authenticate(alterToken(AUTHENTICATED_TOKEN))).rejects.toBeInstanceOf(AuthError);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['an internal user', { internalUserId: 'iu-1' }],
+    ['a client', { clientId: 'client-1' }],
+  ])('rejects a token for %s that carries no session without calling the platform', async (_who, identity) => {
+    const token = sealSessionlessToken({ workspaceId: VECTOR_WORKSPACE_ID, ...identity });
+
+    await expect(authenticate(token)).rejects.toMatchObject({ name: 'AuthError', status: 401 });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

@@ -7,6 +7,7 @@ import {
   VECTOR_TOKEN_ID,
   VECTOR_WORKSPACE_ID,
   alterToken,
+  sealSessionlessToken,
 } from '@/test/sessionTokens';
 
 const SDK_VERSION = '4.4.0';
@@ -44,6 +45,14 @@ describe('CopilotAPI session tokens', () => {
     const altered = alterToken(AUTHENTICATED_TOKEN);
 
     await expect(new CopilotAPI(altered).getTokenPayload()).rejects.toThrow();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('refuses a token that carries no session, so the pages that read it cannot render', async () => {
+    const token = sealSessionlessToken({ workspaceId: VECTOR_WORKSPACE_ID, internalUserId: 'iu-1' });
+
+    await expect(new CopilotAPI(token).getTokenPayload()).rejects.toThrow('Token carries no session');
+    await expect(new CopilotAPI(token).getClientTokenPayload()).rejects.toThrow('Token carries no session');
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });

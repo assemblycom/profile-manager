@@ -22,6 +22,8 @@ import {
 } from '@/types/common';
 import { copilotAPIKey } from '@/config';
 
+const SESSIONLESS_TOKEN_MESSAGE = 'Token carries no session';
+
 export class CopilotAPI {
   private sdkPromise?: Promise<SDK>;
 
@@ -40,7 +42,10 @@ export class CopilotAPI {
 
   async getTokenPayload(): Promise<Token> {
     const copilot = await this.getSDK();
-    return TokenSchema.parse(await copilot.getTokenPayload?.());
+    const payload = await copilot.getTokenPayload?.();
+    // Every token must be tied to a platform session.
+    if (!payload?.tokenId) throw new Error(SESSIONLESS_TOKEN_MESSAGE);
+    return TokenSchema.parse(payload);
   }
 
   async getClientTokenPayload(): Promise<ClientToken> {

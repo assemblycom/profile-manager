@@ -10,12 +10,17 @@ export const LEGACY_TOKEN =
 export const VECTOR_WORKSPACE_ID = 'ws_fixture123';
 export const VECTOR_TOKEN_ID = 'tok_fixture456';
 
-// Seals a payload the way the platform's legacy format does, so tests can act as a given user.
-export const sealToken = (payload: Record<string, string>): string => {
+const seal = (payload: Record<string, string>): string => {
   const key = Buffer.from(createHmac('sha256', VECTOR_API_KEY).digest('hex').slice(0, 32), 'hex');
   const iv = randomBytes(16);
   const cipher = createCipheriv('aes-128-cbc', key, iv);
   return Buffer.concat([iv, cipher.update(JSON.stringify(payload), 'utf-8'), cipher.final()]).toString('hex');
 };
+
+// Seals a payload the way the platform's legacy format does, so tests can act as a given user.
+export const sealToken = (payload: Record<string, string>): string => seal({ tokenId: VECTOR_TOKEN_ID, ...payload });
+
+// A token tied to no session.
+export const sealSessionlessToken = (payload: Record<string, string>): string => seal(payload);
 
 export const alterToken = (token: string): string => token.slice(0, -1) + (token.endsWith('A') ? 'B' : 'A');
