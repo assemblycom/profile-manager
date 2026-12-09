@@ -22,29 +22,37 @@ export const Footer = () => {
       permissions: permission,
     }));
     const portalId = appState?.portalId;
-    await sessionFetch('/api/custom-field-access', {
-      method: 'PUT',
-      body: JSON.stringify({ portalId, accesses }),
-    });
-    await sessionFetch('/api/settings', {
-      method: 'PUT',
-      body: JSON.stringify({ portalId, profileLinks: appState?.mutableSettings }),
-    });
-    const settingsRes = await sessionFetch('/api/settings');
-    const settings = await settingsRes.json();
-    const customFieldAccessRes = await sessionFetch('/api/custom-field-access');
-    const customFieldAccess = await customFieldAccessRes.json();
-    appState?.setAppState((prev) => ({
-      ...prev,
-      settings: settings?.data?.profileLinks || [],
-      mutableSettings: settings?.data?.profileLinks || [],
-    }));
-    appState?.setAppState((prev) => ({
-      ...prev,
-      customFieldAccess: customFieldAccess.data,
-      mutableCustomFieldAccess: customFieldAccess.data,
-    }));
-    setLoading(false);
+    try {
+      const saved = [
+        await sessionFetch('/api/custom-field-access', {
+          method: 'PUT',
+          body: JSON.stringify({ portalId, accesses }),
+        }),
+        await sessionFetch('/api/settings', {
+          method: 'PUT',
+          body: JSON.stringify({ portalId, profileLinks: appState?.mutableSettings }),
+        }),
+      ];
+      // The edits stay on screen with the save button when a save did not go through.
+      if (saved.some((response) => !response.ok)) return;
+
+      const settingsRes = await sessionFetch('/api/settings');
+      const customFieldAccessRes = await sessionFetch('/api/custom-field-access');
+      if (!settingsRes.ok || !customFieldAccessRes.ok) return;
+      const settings = await settingsRes.json();
+      const customFieldAccess = await customFieldAccessRes.json();
+      appState?.setAppState((prev) => ({
+        ...prev,
+        settings: settings?.data?.profileLinks || [],
+        mutableSettings: settings?.data?.profileLinks || [],
+        customFieldAccess: customFieldAccess.data,
+        mutableCustomFieldAccess: customFieldAccess.data,
+      }));
+    } catch (error: unknown) {
+      console.error('Saving settings failed', error);
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (

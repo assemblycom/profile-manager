@@ -5,6 +5,7 @@ const UNAUTHORIZED = 401;
 
 // Calls this app's own API with the session bearer. A 401 means the session behind the bearer
 // ended, so a new bearer is fetched through the dashboard and the request is sent once more.
+// The 401 is returned when no new bearer could be had.
 export const sessionFetch = async (url: string, init?: RequestInit): Promise<Response> => {
   let refused: Response | undefined;
   const send = async (bearer: string | null) => {
@@ -16,7 +17,8 @@ export const sessionFetch = async (url: string, init?: RequestInit): Promise<Res
     return SESSION_ENDED;
   };
 
-  // A renewal that failed leaves the refusal as the answer, the same as one that got no bearer.
-  const result = await withSession(send).catch(() => SESSION_ENDED);
+  // Rejects when the request or the renewal failed to go through, so a caller never mistakes a
+  // save that did not happen for one that did.
+  const result = await withSession(send);
   return isSessionEnded(result) ? refused ?? new Response(null, { status: UNAUTHORIZED }) : result;
 };
