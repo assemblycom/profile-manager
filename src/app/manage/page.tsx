@@ -8,13 +8,18 @@ import { ProfileLinks } from '@/types/settings';
 import { CopilotAPI } from '@/utils/copilotApiUtils';
 import { getPreviewMode } from '@/utils/previewMode';
 import { Box, Stack, Typography } from '@mui/material';
-import { z } from 'zod';
+import { sessionRecoveryFor, startPageSession } from '@/session/page-session';
+import { SessionBridge } from '@/session/SessionBridge';
+import { SessionStarting } from '@/session/SessionStarting';
 import { ManagePageContainer } from './views/ManagePageContainer';
 
 export const revalidate = 0;
 
-async function getSettings({ token, portalId }: { token: string; portalId: string }) {
-  const res = await fetch(`${apiUrl}/api/settings?token=${token}&portalId=${portalId}`);
+// The page calls this app's own API the way the browser does: with the session bearer in a header.
+const withBearer = (bearer: string) => ({ authorization: `Bearer ${bearer}` });
+
+async function getSettings(bearer: string) {
+  const res = await fetch(`${apiUrl}/api/settings`, { headers: withBearer(bearer) });
 
   if (!res.ok) {
     throw new Error('Something went wrong in getSettings');
@@ -25,14 +30,8 @@ async function getSettings({ token, portalId }: { token: string; portalId: strin
   return data;
 }
 
-async function getCustomFieldAccess({
-  token,
-  portalId,
-}: {
-  token: string;
-  portalId: string;
-}): Promise<CustomFieldAccessResponse> {
-  const res = await fetch(`${apiUrl}/api/custom-field-access?token=${token}&portalId=${portalId}`);
+async function getCustomFieldAccess(bearer: string): Promise<CustomFieldAccessResponse> {
+  const res = await fetch(`${apiUrl}/api/custom-field-access`, { headers: withBearer(bearer) });
 
   if (!res.ok) {
     const body = await res.text().catch(() => '');
@@ -44,36 +43,38 @@ async function getCustomFieldAccess({
   return data;
 }
 
-async function getClient(clientId: string, token: string) {
-  const res = await fetch(`${apiUrl}/api/client?clientId=${clientId}&token=${token}`);
+async function getClient(clientId: string, bearer: string) {
+  const res = await fetch(`${apiUrl}/api/client?clientId=${clientId}`, { headers: withBearer(bearer) });
   if (!res.ok) {
-    throw new Error(`No client found with '${token}' token`);
+    throw new Error(`getClient failed: ${res.status}`);
   }
   const { data } = await res.json();
   return data;
 }
 
-export default async function ManagePage({ searchParams }: { searchParams: { token: string } }) {
-  const tokenParsed = z.string().safeParse(searchParams.token);
-  if (!tokenParsed.success) {
+type SearchParams = { [key: string]: string | string[] | undefined };
+
+export default async function ManagePage({ searchParams }: { searchParams: SearchParams }) {
+  const pageSession = await startPageSession(searchParams);
+  if (!pageSession) {
+    return <SessionStarting {...await sessionRecoveryFor(searchParams)} />;
+  }
+  const { session, identity } = pageSession;
+
+  if (getPreviewMode(identity)) {
+    return <NoPreviewSupport />;
+  }
+  // This page is a client's own profile, so a session that names no client has nothing to show.
+  const { clientId, companyId } = identity;
+  if (!clientId) {
     return <InvalidToken />;
   }
 
-  const token = tokenParsed.data;
-
-  const copilotClient = new CopilotAPI(token);
-
-  const tokenPayload = await copilotClient.getTokenPayload();
-  if (getPreviewMode(tokenPayload)) {
-    return <NoPreviewSupport />;
-  }
-
-  const { id: portalId, portalUrl } = await copilotClient.getWorkspace();
-  const { clientId, companyId } = await copilotClient.getClientTokenPayload();
-  const [settings, customFieldAccess, client] = await Promise.all([
-    getSettings({ token, portalId }).then((s) => s?.profileLinks || []),
-    getCustomFieldAccess({ token, portalId }),
-    getClient(clientId, token),
+  const [{ id: portalId, portalUrl }, settings, customFieldAccess, client] = await Promise.all([
+    new CopilotAPI(session.bearer).getWorkspace(),
+    getSettings(session.bearer).then((s) => s?.profileLinks || []),
+    getCustomFieldAccess(session.bearer),
+    getClient(clientId, session.bearer),
   ]);
   const isAccessProvided = customFieldAccess.some(
     (field) => (field as unknown as ModifiedPermissionAccessField).permission.length > 0,
@@ -85,12 +86,11 @@ export default async function ManagePage({ searchParams }: { searchParams: { tok
         padding: { xs: '32px 16px', md: '90px 236px' },
       }}
     >
+      <SessionBridge session={session} portalUrl={portalUrl} />
       {isAccessProvided ? <Typography variant="xl">Manage your profile</Typography> : <></>}
       <ManagePageContainer
         customFieldAccess={customFieldAccess}
         client={client}
-        token={token}
-        portalUrl={portalUrl}
         companyId={companyId}
         clientId={clientId}
         portalId={portalId}

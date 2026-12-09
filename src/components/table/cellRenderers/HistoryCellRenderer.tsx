@@ -21,7 +21,6 @@ export const HistoryCellRenderer = ({
 
   const clientId = value.row.client.id;
   const lastUpdated = value.row.lastUpdated;
-  const token = appState?.token;
   const key = value.row[value.key].key;
 
   const showDot = data.isChanged;
@@ -31,12 +30,16 @@ export const HistoryCellRenderer = ({
 
   const fetchHistory = async () => {
     setLoading(true);
-    const res = await sessionFetch(token ?? '', (liveToken) => ({
-      url: `/api/profile-update-history?token=${liveToken}&clientId=${clientId}&key=${key}&lastUpdated=${lastUpdated}`,
-    }));
-    const data = await res.json();
-    setUpdateHistory(data);
-    setLoading(false);
+    try {
+      const res = await sessionFetch(
+        `/api/profile-update-history?clientId=${clientId}&key=${key}&lastUpdated=${lastUpdated}`,
+      );
+      if (res.ok) setUpdateHistory(await res.json());
+    } catch (error: unknown) {
+      console.error('Loading the update history failed', error);
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleMouseEnter = (event: React.MouseEvent<HTMLElement>) => {

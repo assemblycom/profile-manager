@@ -7,21 +7,19 @@ import { ParsedClientProfileUpdatesResponse } from '@/types/clientProfileUpdates
 import { CustomFieldAccessResponse } from '@/types/customFieldAccess';
 import { ContextUpdate } from '@/hoc/ContextUpdate';
 import { CopilotAPI } from '@/utils/copilotApiUtils';
-import { z } from 'zod';
+import { sessionRecoveryFor, startPageSession } from '@/session/page-session';
+import { SessionBridge } from '@/session/SessionBridge';
+import { SessionStarting } from '@/session/SessionStarting';
 import InvalidToken from '@/components/atoms/InvalidToken';
-import { getPreviewMode } from '@/utils/previewMode';
-import { NoPreviewSupport } from './NoPreviewSupport';
 
 export const revalidate = 0;
 
-async function getCustomFieldAccess({
-  token,
-  portalId,
-}: {
-  token: string;
-  portalId: string;
-}): Promise<CustomFieldAccessResponse> {
-  const res = await fetch(`${apiUrl}/api/custom-field-access?token=${token}&portalId=${portalId}`, {
+// The page calls this app's own API the way the browser does: with the session bearer in a header.
+const withBearer = (bearer: string) => ({ authorization: `Bearer ${bearer}` });
+
+async function getCustomFieldAccess(bearer: string): Promise<CustomFieldAccessResponse> {
+  const res = await fetch(`${apiUrl}/api/custom-field-access`, {
+    headers: withBearer(bearer),
     next: { tags: ['customFieldAccess'] },
   });
 
@@ -35,8 +33,9 @@ async function getCustomFieldAccess({
   return data;
 }
 
-async function getSettings({ token, portalId }: { token: string; portalId: string }) {
-  const res = await fetch(`${apiUrl}/api/settings?token=${token}&portalId=${portalId}`, {
+async function getSettings(bearer: string) {
+  const res = await fetch(`${apiUrl}/api/settings`, {
+    headers: withBearer(bearer),
     next: { tags: ['settings'] },
   });
 
@@ -49,38 +48,36 @@ async function getSettings({ token, portalId }: { token: string; portalId: strin
   return data;
 }
 
-export default async function Home({ searchParams }: { searchParams: { token: string } }) {
-  const tokenParsed = z.string().safeParse(searchParams.token);
+type SearchParams = { [key: string]: string | string[] | undefined };
 
-  if (!tokenParsed.success) {
+export default async function Home({ searchParams }: { searchParams: SearchParams }) {
+  const pageSession = await startPageSession(searchParams);
+  if (!pageSession) {
+    return <SessionStarting {...await sessionRecoveryFor(searchParams)} />;
+  }
+  const { session, identity } = pageSession;
+
+  // This page is the internal-user view; a client's session must not render it.
+  if (!identity.internalUserId) {
     return <InvalidToken />;
   }
 
-  const token = tokenParsed.data;
-  const copilotClient = new CopilotAPI(token);
-
-  // This page is the internal-user view; a client token must not render it.
-  const { internalUserId } = await copilotClient.getTokenPayload();
-  if (!internalUserId) {
-    return <InvalidToken />;
-  }
-
-  const workspace = await copilotClient.getWorkspace();
-  const { id: portalId } = workspace;
-
-  const [customFieldAccess, settings] = await Promise.all([
-    getCustomFieldAccess({ token, portalId }),
-    getSettings({ token, portalId }),
+  const copilotClient = new CopilotAPI(session.bearer);
+  const [workspace, customFieldAccess, settings] = await Promise.all([
+    copilotClient.getWorkspace(),
+    getCustomFieldAccess(session.bearer),
+    getSettings(session.bearer),
   ]);
+  const { id: portalId } = workspace;
 
   return (
     <ContextUpdate
       settings={settings?.profileLinks || []}
       access={customFieldAccess}
-      token={token}
       portalId={portalId}
       workspace={workspace}
     >
+      <SessionBridge session={session} portalUrl={workspace.portalUrl} />
       <Stack direction="row">
         <MainSection />
 

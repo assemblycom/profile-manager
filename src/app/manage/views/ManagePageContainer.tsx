@@ -7,28 +7,21 @@ import { Box, Stack, Tooltip, Typography, styled } from '@mui/material';
 import { FC, ReactElement, useMemo, useState } from 'react';
 import { EmptyStateFallback } from './EmptyStateFallback';
 import { order } from '@/utils/orderable';
-import { useSessionToken } from '@/hooks/useSessionToken';
 import { sessionFetch } from '@/utils/sessionFetch';
 
 export const ManagePageContainer = ({
   customFieldAccess,
   client,
-  token: initialToken,
-  portalUrl,
   clientId,
   companyId,
   portalId,
 }: {
   customFieldAccess: any;
   client: any;
-  token: string;
-  portalUrl?: string;
   clientId: string;
   companyId?: string;
   portalId: string;
 }) => {
-  const token = useSessionToken(initialToken, portalUrl);
-
   const [_customFieldAccess, setCustomFieldAccess] = useState<any>(customFieldAccess);
 
   const [loading, setLoading] = useState(false);
@@ -88,31 +81,27 @@ export const ManagePageContainer = ({
     }
     const form = transformObject(profileData);
 
-    await sessionFetch(token, (liveToken) => ({
-      url: '/api/client-profile-updates',
-      init: {
+    try {
+      const saved = await sessionFetch('/api/client-profile-updates', {
         method: 'POST',
-        body: JSON.stringify({ token: liveToken, companyId, clientId, portalId, form }),
-      },
-    }));
+        body: JSON.stringify({ companyId, clientId, portalId, form }),
+      });
+      // The edits stay on screen with the save button when the save did not go through.
+      if (!saved.ok) return;
 
-    const res = await sessionFetch(token, (liveToken) => ({
-      url: `/api/custom-field-access?token=${liveToken}&portalId=${portalId}`,
-    }));
+      const res = await sessionFetch('/api/custom-field-access');
+      const client = await sessionFetch(`/api/client?clientId=${clientId}`);
+      if (!res.ok || !client.ok) return;
+      const { data } = await res.json();
+      const updatedClientData = await client.json();
 
-    const { data } = await res.json();
-
-    const client = await sessionFetch(token, (liveToken) => ({
-      url: `/api/client?clientId=${clientId}&token=${liveToken}`,
-    }));
-
-    const updatedClientData = await client.json();
-
-    setCustomFieldsValue(updatedClientData.data?.customFields || {});
-
-    setCustomFieldAccess(data);
-
-    setLoading(false);
+      setCustomFieldsValue(updatedClientData.data?.customFields || {});
+      setCustomFieldAccess(data);
+    } catch (error: unknown) {
+      console.error('Saving the profile failed', error);
+    } finally {
+      setLoading(false);
+    }
   };
 
   if (allowedCustomField && allowedCustomField.length === 0) {

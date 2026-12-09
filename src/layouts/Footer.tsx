@@ -21,38 +21,38 @@ export const Footer = () => {
       customFieldId: id,
       permissions: permission,
     }));
-    const token = appState?.token ?? '';
     const portalId = appState?.portalId;
-    await sessionFetch(token, (liveToken) => ({
-      url: '/api/custom-field-access',
-      init: { method: 'PUT', body: JSON.stringify({ token: liveToken, portalId, accesses }) },
-    }));
-    await sessionFetch(token, (liveToken) => ({
-      url: '/api/settings',
-      init: {
-        method: 'PUT',
-        body: JSON.stringify({ token: liveToken, portalId, profileLinks: appState?.mutableSettings }),
-      },
-    }));
-    const settingsRes = await sessionFetch(token, (liveToken) => ({
-      url: `/api/settings?token=${liveToken}&portalId=${portalId}`,
-    }));
-    const settings = await settingsRes.json();
-    const customFieldAccessRes = await sessionFetch(token, (liveToken) => ({
-      url: `/api/custom-field-access?token=${liveToken}&portalId=${portalId}`,
-    }));
-    const customFieldAccess = await customFieldAccessRes.json();
-    appState?.setAppState((prev) => ({
-      ...prev,
-      settings: settings?.data?.profileLinks || [],
-      mutableSettings: settings?.data?.profileLinks || [],
-    }));
-    appState?.setAppState((prev) => ({
-      ...prev,
-      customFieldAccess: customFieldAccess.data,
-      mutableCustomFieldAccess: customFieldAccess.data,
-    }));
-    setLoading(false);
+    try {
+      const saved = [
+        await sessionFetch('/api/custom-field-access', {
+          method: 'PUT',
+          body: JSON.stringify({ portalId, accesses }),
+        }),
+        await sessionFetch('/api/settings', {
+          method: 'PUT',
+          body: JSON.stringify({ portalId, profileLinks: appState?.mutableSettings }),
+        }),
+      ];
+      // The edits stay on screen with the save button when a save did not go through.
+      if (saved.some((response) => !response.ok)) return;
+
+      const settingsRes = await sessionFetch('/api/settings');
+      const customFieldAccessRes = await sessionFetch('/api/custom-field-access');
+      if (!settingsRes.ok || !customFieldAccessRes.ok) return;
+      const settings = await settingsRes.json();
+      const customFieldAccess = await customFieldAccessRes.json();
+      appState?.setAppState((prev) => ({
+        ...prev,
+        settings: settings?.data?.profileLinks || [],
+        mutableSettings: settings?.data?.profileLinks || [],
+        customFieldAccess: customFieldAccess.data,
+        mutableCustomFieldAccess: customFieldAccess.data,
+      }));
+    } catch (error: unknown) {
+      console.error('Saving settings failed', error);
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (

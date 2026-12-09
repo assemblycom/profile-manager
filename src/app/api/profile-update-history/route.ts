@@ -2,12 +2,14 @@ import { handleError, respondError } from '@/utils/common';
 import { NextRequest, NextResponse } from 'next/server';
 import { ClientProfileUpdatesService } from '@/app/api/client-profile-updates/services/clientProfileUpdates.service';
 import { z } from 'zod';
-import { authenticate, requireInternalUser } from '@/utils/authenticate';
+import { authenticate, bearerOf, requireInternalUser } from '@/utils/authenticate';
 import { createLookup, getSelectedOptions } from '@/lib/helper';
+
+// Every request is answered for the session in its authorization header, so none can be prerendered.
+export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
   const searchParams = request.nextUrl.searchParams;
-  const token = searchParams.get('token');
   const clientId = searchParams.get('clientId');
   const customFieldKey = searchParams.get('key');
   const lastUpdated = searchParams.get('lastUpdated');
@@ -21,7 +23,7 @@ export async function GET(request: NextRequest) {
     return respondError('Missing lastUpdated', 422);
   }
   try {
-    const session = await authenticate(token);
+    const session = await authenticate(bearerOf(request));
     requireInternalUser(session);
     const portalCustomFields = await session.copilot.getCustomFields();
     const selectedCustomField = portalCustomFields.data?.find(

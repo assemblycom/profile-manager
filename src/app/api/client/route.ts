@@ -1,8 +1,11 @@
 import { handleError, respondError } from '@/utils/common';
-import { authenticate, requireAccessToClient } from '@/utils/authenticate';
+import { authenticate, bearerOf, requireAccessToClient } from '@/utils/authenticate';
 import { NextResponse, NextRequest } from 'next/server';
 
 export const maxDuration = 60;
+
+// Every request is answered for the session in its authorization header, so none can be prerendered.
+export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
   const searchParams = request.nextUrl.searchParams;
@@ -11,7 +14,7 @@ export async function GET(request: NextRequest) {
     return respondError('Missing client Id', 422);
   }
   try {
-    const session = await authenticate(searchParams.get('token'));
+    const session = await authenticate(bearerOf(request));
     requireAccessToClient(session, clientId);
     const client = await session.copilot.getClient(clientId);
 

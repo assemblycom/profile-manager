@@ -1,4 +1,4 @@
-import { Token, WorkspaceResponse } from '@/types/common';
+import { SessionIdentity, verifySessionBearer } from '@/session/platform-session';
 import { CopilotAPI } from '@/utils/copilotApiUtils';
 
 export class AuthError extends Error {
@@ -11,39 +11,31 @@ export class AuthError extends Error {
   }
 }
 
-const INVALID_TOKEN_MESSAGE = 'Invalid or expired token';
+const BEARER_PREFIX = 'Bearer ';
 
 export interface Session {
   copilot: CopilotAPI;
-  payload: Token;
-  workspace: WorkspaceResponse;
-  // The workspace the token was issued for; never taken from the request.
+  // Who the bearer belongs to, as the platform reported it.
+  payload: SessionIdentity;
+  // The workspace the session was issued for; never taken from the request.
   portalId: string;
 }
 
-// The single place a request's token is trusted. The token carries no expiry of its own: only a
-// platform call made with it tells us the five-minute session is still live, so every request makes one.
-export const authenticate = async (token: string | null | undefined): Promise<Session> => {
-  if (!token) throw new AuthError('Missing token');
+export const bearerOf = (request: Request): string | null => {
+  const header = request.headers.get('authorization');
+  return header?.startsWith(BEARER_PREFIX) ? header.slice(BEARER_PREFIX.length) : null;
+};
 
-  const copilot = new CopilotAPI(token);
-  let payload: Token;
-  try {
-    payload = await copilot.getTokenPayload();
-  } catch {
-    throw new AuthError(INVALID_TOKEN_MESSAGE);
-  }
+// The single place a request's bearer is trusted. This app cannot check a bearer's signature, so
+// the platform is asked who it belongs to. An outage there is thrown as it is and never reported
+// as a 401, or the browser would fetch a new bearer and replay for nothing.
+export const authenticate = async (bearer: string | null | undefined): Promise<Session> => {
+  if (!bearer) throw new AuthError('Missing session');
 
-  try {
-    const workspace = await copilot.getWorkspace();
-    return { copilot, payload, workspace, portalId: workspace.id };
-  } catch (error: unknown) {
-    // Only the platform refusing the session means it expired. An outage or a rate limit must not
-    // be reported as a 401, or the browser would fetch a new token and replay for nothing.
-    const status = (error as { status?: number }).status;
-    if (status === 401 || status === 403) throw new AuthError(INVALID_TOKEN_MESSAGE);
-    throw error;
-  }
+  const payload = await verifySessionBearer(bearer);
+  if (!payload) throw new AuthError('Invalid or expired session');
+
+  return { copilot: new CopilotAPI(bearer), payload, portalId: payload.workspaceId };
 };
 
 export const requireInternalUser = (session: Session): string => {

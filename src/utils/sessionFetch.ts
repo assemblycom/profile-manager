@@ -1,26 +1,24 @@
-import { AssemblyBridge } from '@assembly-js/app-bridge';
+import { withSession } from '@/session/browser-session';
+import { isSessionEnded, SESSION_ENDED } from '@/session/constants';
 
-// The dashboard replaces the session token every few minutes, so the token is read at call time;
-// the one a component captured when it rendered may already have expired.
-export const getSessionToken = (fallback: string): string => AssemblyBridge.sessionToken.getCurrent()?.token || fallback;
+const UNAUTHORIZED = 401;
 
-type RequestBuilder = (token: string) => { url: string; init?: RequestInit };
-
-// Calls this app's own API with the live token. A 401 means the session expired between the
-// dashboard's refreshes, so it asks for a new token and tries once more.
-export const sessionFetch = async (fallbackToken: string, build: RequestBuilder): Promise<Response> => {
-  const send = (token: string) => {
-    const { url, init } = build(token);
-    return fetch(url, init);
+// Calls this app's own API with the session bearer. A 401 means the session behind the bearer
+// ended, so a new bearer is fetched through the dashboard and the request is sent once more.
+// The 401 is returned when no new bearer could be had.
+export const sessionFetch = async (url: string, init?: RequestInit): Promise<Response> => {
+  let refused: Response | undefined;
+  const send = async (bearer: string | null) => {
+    const headers = new Headers(init?.headers);
+    if (bearer) headers.set('authorization', `Bearer ${bearer}`);
+    const response = await fetch(url, { ...init, headers });
+    if (response.status !== UNAUTHORIZED) return response;
+    refused = response;
+    return SESSION_ENDED;
   };
 
-  const response = await send(getSessionToken(fallbackToken));
-  if (response.status !== 401) return response;
-
-  try {
-    const fresh = await AssemblyBridge.sessionToken.refresh();
-    return await send(fresh.token);
-  } catch {
-    return response;
-  }
+  // Rejects when the request or the renewal failed to go through, so a caller never mistakes a
+  // save that did not happen for one that did.
+  const result = await withSession(send);
+  return isSessionEnded(result) ? refused ?? new Response(null, { status: UNAUTHORIZED }) : result;
 };

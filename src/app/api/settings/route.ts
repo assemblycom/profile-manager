@@ -2,9 +2,12 @@ import { NextRequest, NextResponse } from 'next/server';
 import { SettingRequestSchema } from '@/types/settings';
 import { SettingService } from '@/app/api/settings/services/setting.service';
 import { handleError } from '@/utils/common';
-import { authenticate, requireInternalUser } from '@/utils/authenticate';
+import { authenticate, bearerOf, requireInternalUser } from '@/utils/authenticate';
 
 export const maxDuration = 60;
+
+// Every request is answered for the session in its authorization header, so none can be prerendered.
+export const dynamic = 'force-dynamic';
 
 export async function PUT(request: NextRequest) {
   const requestData = await request.json();
@@ -13,7 +16,7 @@ export async function PUT(request: NextRequest) {
     return NextResponse.json(setting.error.issues, { status: 422 });
   }
   try {
-    const session = await authenticate(setting.data.token);
+    const session = await authenticate(bearerOf(request));
     requireInternalUser(session);
     await new SettingService().save({ ...setting.data, portalId: session.portalId });
 
@@ -25,7 +28,7 @@ export async function PUT(request: NextRequest) {
 
 export async function GET(request: NextRequest) {
   try {
-    const session = await authenticate(request.nextUrl.searchParams.get('token'));
+    const session = await authenticate(bearerOf(request));
     const setting = await new SettingService().findByPortalId(session.portalId);
 
     return NextResponse.json({ data: setting?.data });

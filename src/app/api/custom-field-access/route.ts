@@ -2,13 +2,16 @@ import { NextRequest, NextResponse } from 'next/server';
 import { CustomFieldAccessRequestSchema } from '@/types/customFieldAccess';
 import { CustomFieldAccessService } from '@/app/api/custom-field-access/services/customFieldAccess.service';
 import { handleError } from '@/utils/common';
-import { authenticate, requireInternalUser } from '@/utils/authenticate';
+import { authenticate, bearerOf, requireInternalUser } from '@/utils/authenticate';
 
 export const maxDuration = 60;
 
+// Every request is answered for the session in its authorization header, so none can be prerendered.
+export const dynamic = 'force-dynamic';
+
 export async function GET(request: NextRequest) {
   try {
-    const session = await authenticate(request.nextUrl.searchParams.get('token'));
+    const session = await authenticate(bearerOf(request));
     const customFields = (await session.copilot.getCustomFields()).data;
 
     const customFieldAccessService = new CustomFieldAccessService();
@@ -35,7 +38,7 @@ export async function PUT(request: NextRequest) {
     return NextResponse.json(customFieldAccess.error.issues, { status: 422 });
   }
   try {
-    const session = await authenticate(customFieldAccess.data.token);
+    const session = await authenticate(bearerOf(request));
     requireInternalUser(session);
     const customFieldAccessService = new CustomFieldAccessService();
     await customFieldAccessService.save({ ...customFieldAccess.data, portalId: session.portalId });

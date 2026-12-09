@@ -11,7 +11,6 @@ export enum Permissions {
 }
 
 export const SettingRequestSchema = z.object({
-  token: z.string(),
   portalId: z.string(),
   profileLinks: z.array(z.nativeEnum(ProfileLinks)),
 });

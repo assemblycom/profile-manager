@@ -2,7 +2,6 @@ import { z } from 'zod';
 import { Permission } from '@prisma/client';
 
 export const CustomFieldAccessRequestSchema = z.object({
-  token: z.string(),
   portalId: z.string(),
   accesses: z.array(
     z.object({

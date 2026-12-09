@@ -1,8 +1,8 @@
-import { Token } from '@/types/common';
+import { SessionIdentity } from '@/session/platform-session';
 
 export type PreviewMode = 'client' | 'company' | null;
 
-export const getPreviewMode = (tokenPayload: Token): PreviewMode => {
+export const getPreviewMode = (tokenPayload: SessionIdentity): PreviewMode => {
   const isClientPreview = tokenPayload.internalUserId && tokenPayload.clientId;
   // For a company to be alongside IU token, it shouldn't be "default" or undefined
   // Older workspaces in Copilot have "default" as companyId, while newer ones have undefined for IUs
