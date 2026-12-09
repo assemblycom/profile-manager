@@ -12,7 +12,6 @@ export interface IAppState {
   mutableCustomFieldAccess: any;
   settings: any; //readonly
   mutableSettings: any;
-  token: string;
   portalId: string;
   workspace?: WorkspaceResponse;
 }
@@ -26,7 +25,6 @@ export interface IAppContext {
   mutableCustomFieldAccess: any;
   settings: any; //readonly
   mutableSettings: any;
-  token: string;
   portalId: string;
   workspace?: WorkspaceResponse;
   setAppState: Dispatch<SetStateAction<IAppState>>;
@@ -48,7 +46,6 @@ export const AppContextProvider: FC<IAppCoreProvider> = ({ children }) => {
     mutableCustomFieldAccess: [],
     settings: [],
     mutableSettings: [],
-    token: '',
     portalId: '',
     workspace: { id: '' },
   });
@@ -64,7 +61,6 @@ export const AppContextProvider: FC<IAppCoreProvider> = ({ children }) => {
         mutableCustomFieldAccess: state.mutableCustomFieldAccess,
         settings: state.settings,
         mutableSettings: state.mutableSettings,
-        token: state.token,
         portalId: state.portalId,
         workspace: state.workspace,
         setAppState: setState,

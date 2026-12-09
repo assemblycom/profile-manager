@@ -21,26 +21,18 @@ export const Footer = () => {
       customFieldId: id,
       permissions: permission,
     }));
-    const token = appState?.token ?? '';
     const portalId = appState?.portalId;
-    await sessionFetch(token, (liveToken) => ({
-      url: '/api/custom-field-access',
-      init: { method: 'PUT', body: JSON.stringify({ token: liveToken, portalId, accesses }) },
-    }));
-    await sessionFetch(token, (liveToken) => ({
-      url: '/api/settings',
-      init: {
-        method: 'PUT',
-        body: JSON.stringify({ token: liveToken, portalId, profileLinks: appState?.mutableSettings }),
-      },
-    }));
-    const settingsRes = await sessionFetch(token, (liveToken) => ({
-      url: `/api/settings?token=${liveToken}&portalId=${portalId}`,
-    }));
+    await sessionFetch('/api/custom-field-access', {
+      method: 'PUT',
+      body: JSON.stringify({ portalId, accesses }),
+    });
+    await sessionFetch('/api/settings', {
+      method: 'PUT',
+      body: JSON.stringify({ portalId, profileLinks: appState?.mutableSettings }),
+    });
+    const settingsRes = await sessionFetch('/api/settings');
     const settings = await settingsRes.json();
-    const customFieldAccessRes = await sessionFetch(token, (liveToken) => ({
-      url: `/api/custom-field-access?token=${liveToken}&portalId=${portalId}`,
-    }));
+    const customFieldAccessRes = await sessionFetch('/api/custom-field-access');
     const customFieldAccess = await customFieldAccessRes.json();
     appState?.setAppState((prev) => ({
       ...prev,

@@ -1,12 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ClientProfileUpdatesRequestSchema, ParsedClientProfileUpdatesResponse } from '@/types/clientProfileUpdates';
 import { handleError } from '@/utils/common';
-import { AuthError, authenticate, requireAccessToClient, requireInternalUser } from '@/utils/authenticate';
+import { AuthError, authenticate, bearerOf, requireAccessToClient, requireInternalUser } from '@/utils/authenticate';
 import { CustomFieldAccessService } from '@/app/api/custom-field-access/services/customFieldAccess.service';
 import { Permission } from '@prisma/client';
 import { ClientProfileUpdatesService } from '@/app/api/client-profile-updates/services/clientProfileUpdates.service';
 import { ClientResponse, CompanyResponse } from '@/types/common';
 import { createLookup, createMapLookup, getObjectDifference, getSelectedOptions } from '@/lib/helper';
+
+// Every request is answered for the session in its authorization header, so none can be prerendered.
+export const dynamic = 'force-dynamic';
 
 export async function POST(request: NextRequest) {
   const data = await request.json();
@@ -15,7 +18,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(clientProfileUpdateRequest.error.issues, { status: 422 });
   }
   try {
-    const session = await authenticate(clientProfileUpdateRequest.data.token);
+    const session = await authenticate(bearerOf(request));
     requireAccessToClient(session, clientProfileUpdateRequest.data.clientId);
     const tokenCompanyId = session.payload.companyId;
     if (!session.payload.internalUserId && tokenCompanyId && tokenCompanyId !== clientProfileUpdateRequest.data.companyId) {
@@ -131,7 +134,7 @@ export async function POST(request: NextRequest) {
 
 export async function GET(request: NextRequest) {
   try {
-    const session = await authenticate(request.nextUrl.searchParams.get('token'));
+    const session = await authenticate(bearerOf(request));
     requireInternalUser(session);
     const copilotClient = session.copilot;
     const portalId = session.portalId;

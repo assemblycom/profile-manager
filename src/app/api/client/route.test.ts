@@ -1,25 +1,33 @@
 import { NextRequest } from 'next/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GET } from '@/app/api/client/route';
-import { VECTOR_WORKSPACE_ID, sealToken } from '@/test/sessionTokens';
+import { SessionUnavailableError, verifySessionBearer } from '@/session/platform-session';
 
-vi.mock('@/config', () => ({ copilotAPIKey: 'test-api-key-for-vectors' }));
+vi.mock('@/session/platform-session', async (original) => ({
+  ...(await original<typeof import('@/session/platform-session')>()),
+  verifySessionBearer: vi.fn(),
+}));
 
 const CLIENT_ID = 'client-1';
+const BEARER = 'bearer-1';
+const WORKSPACE_ID = 'ws_fixture123';
 const fetchMock = vi.fn();
+const verify = vi.mocked(verifySessionBearer);
 
-const get = (clientId: string, token: string) =>
-  GET(new NextRequest(`http://localhost/api/client?clientId=${clientId}&token=${token}`));
-
-// The first platform call is the session check; the second reads the client.
-const platformAnswers = (...statuses: number[]) => {
-  statuses.forEach((status) =>
-    fetchMock.mockImplementationOnce(async () => Response.json({ id: VECTOR_WORKSPACE_ID, message: 'x' }, { status })),
+const get = (clientId: string) =>
+  GET(
+    new NextRequest(`http://localhost/api/client?clientId=${clientId}`, {
+      headers: { authorization: `Bearer ${BEARER}` },
+    }),
   );
-};
+
+const platformAnswers = (status: number) =>
+  fetchMock.mockImplementation(async () => Response.json({ id: CLIENT_ID, message: 'x' }, { status }));
 
 beforeEach(() => {
   fetchMock.mockReset();
+  verify.mockReset();
+  verify.mockResolvedValue({ workspaceId: WORKSPACE_ID, internalUserId: 'iu-1' });
   vi.stubGlobal('fetch', fetchMock);
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
 });
@@ -30,30 +38,39 @@ afterEach(() => {
 });
 
 describe('GET /api/client', () => {
-  const token = sealToken({ workspaceId: VECTOR_WORKSPACE_ID, internalUserId: 'iu-1' });
+  it('answers 503 when the session could not be checked', async () => {
+    verify.mockRejectedValue(new SessionUnavailableError('unavailable'));
 
-  it.each([429, 503])('keeps the status of a platform %i during the session check', async (status) => {
-    platformAnswers(status);
+    expect((await get(CLIENT_ID)).status).toBe(503);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 
-    expect((await get(CLIENT_ID, token)).status).toBe(status);
+  it('reads the client as the person using the app, with their bearer and no app key', async () => {
+    platformAnswers(200);
+
+    await get(CLIENT_ID);
+
+    const headers = new Headers(fetchMock.mock.calls[0][1].headers);
+    expect(headers.get('authorization')).toBe(`Bearer ${BEARER}`);
+    expect(headers.get('x-api-key')).toBeNull();
   });
 
   it('keeps the status of a platform outage while reading the client', async () => {
-    platformAnswers(200, 503);
+    platformAnswers(503);
 
-    expect((await get(CLIENT_ID, token)).status).toBe(503);
+    expect((await get(CLIENT_ID)).status).toBe(503);
   });
 
   it('answers 404 when the platform has no such client', async () => {
-    platformAnswers(200, 404);
+    platformAnswers(404);
 
-    expect((await get(CLIENT_ID, token)).status).toBe(404);
+    expect((await get(CLIENT_ID)).status).toBe(404);
   });
 
   it("refuses a client asking for another client's record", async () => {
-    platformAnswers(200);
-    const clientToken = sealToken({ workspaceId: VECTOR_WORKSPACE_ID, clientId: 'client-2' });
+    verify.mockResolvedValue({ workspaceId: WORKSPACE_ID, clientId: 'client-2' });
 
-    expect((await get(CLIENT_ID, clientToken)).status).toBe(403);
+    expect((await get(CLIENT_ID)).status).toBe(403);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

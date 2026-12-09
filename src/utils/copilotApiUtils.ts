@@ -13,47 +13,24 @@ import {
   CompaniesResponseSchema,
   WorkspaceResponse,
   WorkspaceResponseSchema,
-  Token,
-  TokenSchema,
-  ClientToken,
-  ClientTokenSchema,
-  IUTokenSchema,
-  IUToken,
 } from '@/types/common';
-import { copilotAPIKey } from '@/config';
-
-const SESSIONLESS_TOKEN_MESSAGE = 'Token carries no session';
 
 export class CopilotAPI {
   private sdkPromise?: Promise<SDK>;
 
-  constructor(private readonly apiToken: string) {}
+  // The platform is called as the person using the app, with the bearer their session token was
+  // exchanged for and no app key.
+  constructor(private readonly bearer: string) {}
 
-  // Created on first use so a bad token rejects inside the call that needs it, not in the constructor.
+  // Created on first use so a failure rejects inside the call that needs it, not in the constructor.
   private getSDK(): Promise<SDK> {
-    this.sdkPromise ??= assemblyApi({ apiKey: copilotAPIKey, token: this.apiToken });
+    this.sdkPromise ??= assemblyApi({ bearer: this.bearer });
     return this.sdkPromise;
   }
 
   async getWorkspace(): Promise<WorkspaceResponse> {
     const copilot = await this.getSDK();
     return WorkspaceResponseSchema.parse(await copilot.retrieveWorkspace());
-  }
-
-  async getTokenPayload(): Promise<Token> {
-    const copilot = await this.getSDK();
-    const payload = await copilot.getTokenPayload?.();
-    // Every token must be tied to a platform session.
-    if (!payload?.tokenId) throw new Error(SESSIONLESS_TOKEN_MESSAGE);
-    return TokenSchema.parse(payload);
-  }
-
-  async getClientTokenPayload(): Promise<ClientToken> {
-    return ClientTokenSchema.parse(await this.getTokenPayload());
-  }
-
-  async getIUTokenPayload(): Promise<IUToken> {
-    return IUTokenSchema.parse(await this.getTokenPayload());
   }
 
   async getClient(id: string): Promise<ClientResponse> {

@@ -8,7 +8,6 @@ export const CustomFieldUpdatesSchema = z.record(
 export type CustomFieldUpdates = z.infer<typeof CustomFieldUpdatesSchema>;
 
 export const ClientProfileUpdatesRequestSchema = z.object({
-  token: z.string(),
   clientId: z.string().uuid(),
   companyId: z.string().uuid(),
   portalId: z.string(),
